@@ -22,6 +22,7 @@ import com.projectfinance.data.LedgerStore
 import com.projectfinance.domain.*
 import com.projectfinance.ui.dashboard.DashboardScreen
 import com.projectfinance.ui.dashboard.FinancialSummary
+import com.projectfinance.ui.dashboard.SummaryMode
 import com.projectfinance.ui.navigation.FinanceScaffold
 import com.projectfinance.ui.theme.FinanceTheme
 import com.projectfinance.utilities.*
@@ -98,7 +99,7 @@ class MainActivity : ComponentActivity() {
                                             onNavigate = { screen = it }, onEdit = { editor = "transactions" to it },
                                             onExport = { format -> exportFilter = effective; pendingExport = format; exportPicker.launch(if(format == "pdf") "project-finance.pdf" else "project-finance.xlsx") })
                                     } else {
-                                        FinancialSummary(r, state.workspace.str("currency"))
+                                        FinancialSummary(r, state.workspace.str("currency"), mode = if(screen == "Revenue") SummaryMode.REVENUE else SummaryMode.EXPENSE)
                                         if(r.transactions.isEmpty()) Text("No recorded activity for this selection.")
                                         Row { Button(enabled = !busy, onClick = { editor = "transactions" to newTransaction(state, today, if(screen == "Expenses") "EXPENSE" else "REVENUE") }) { Text("Add entry") }; TextButton(enabled = !busy, onClick = { exportFilter = effective; pendingExport = "xlsx"; exportPicker.launch("project-finance.xlsx") }) { Text("XLSX") }; TextButton(enabled = !busy && series.isNotEmpty(), onClick = { exportFilter = effective; pendingExport = "pdf"; exportPicker.launch("project-finance.pdf") }) { Text("PDF") } }
                                         PagedRows(r.transactions, "transactions", state, onEdit = { editor = "transactions" to it }, onDelete = { row -> run { store.delete("transactions", row.str("recordId"), row.getLong("revision")); "Entry deleted (tombstone retained)" } })

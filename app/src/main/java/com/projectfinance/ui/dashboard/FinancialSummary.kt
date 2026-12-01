@@ -19,21 +19,38 @@ fun money(value: BigDecimal, currency: String): String = "$currency " + NumberFo
     maximumFractionDigits = precision(currency)
 }.format(value)
 
+enum class SummaryMode(val title: String, val key: String) {
+    OVERVIEW("NET PROFIT", "netProfit"),
+    REVENUE("Total revenue", "revenue"),
+    EXPENSE("Total expenses", "expenses")
+}
+
 @Composable
-fun FinancialSummary(report: Report, currency: String) {
-    val loss = report.netProfit.signum() < 0
+fun FinancialSummary(report: Report, currency: String, mode: SummaryMode = SummaryMode.OVERVIEW) {
+    val loss = mode == SummaryMode.OVERVIEW && report.netProfit.signum() < 0
+    val amount = when (mode) {
+        SummaryMode.OVERVIEW -> report.netProfit
+        SummaryMode.REVENUE -> report.revenue
+        SummaryMode.EXPENSE -> report.expenses
+    }
+    val description = when (mode) {
+        SummaryMode.OVERVIEW -> if (loss) "Expenses exceed revenue for this period." else "Money received, less money paid out."
+        SummaryMode.REVENUE -> "Money received for the selected period."
+        SummaryMode.EXPENSE -> "Money paid out for the selected period."
+    }
     Card(
         Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = if (loss) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer)
+        colors = CardDefaults.cardColors(containerColor = if (loss || mode == SummaryMode.EXPENSE) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer)
     ) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("NET PROFIT", style = MaterialTheme.typography.labelLarge)
-            Text(money(report.netProfit, currency), Modifier.testTag("summary-netProfit"), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-            Text(if (loss) "Expenses exceed revenue for this period." else "Money received, less money paid out.", style = MaterialTheme.typography.bodyMedium)
+            Text(mode.title, style = MaterialTheme.typography.labelLarge)
+            Text(money(amount, currency), Modifier.testTag("summary-${mode.key}"), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text(description, style = MaterialTheme.typography.bodyMedium)
             HorizontalDivider(Modifier.padding(vertical = 4.dp), color = LocalContentColor.current.copy(alpha = 0.18f))
             Text("${report.transactions.size} matching records · Cash basis", style = MaterialTheme.typography.labelMedium)
         }
     }
+    if (mode != SummaryMode.OVERVIEW) return
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth < 300.dp || LocalDensity.current.fontScale > 1.3f) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
