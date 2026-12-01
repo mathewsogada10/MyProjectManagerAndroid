@@ -96,6 +96,34 @@ class DashboardUiTest {
         }
     }
 
+    @Test fun ledgerPagesShowOnlyTheirOwnTotalAndKeepDashboardSummaryUnchanged() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            for ((page, key, amount) in listOf(Triple("Expenses", "expenses", "KES 20.00"), Triple("Revenue", "revenue", "KES 100.00"))) {
+                navigate(page)
+                compose.onNodeWithText("Total ${page.lowercase()}").assertIsDisplayed()
+                compose.onNodeWithTag("summary-$key").assertTextEquals(amount)
+                compose.onNodeWithTag("summary-netProfit").assertDoesNotExist()
+                compose.onNodeWithTag("summary-${if (key == "expenses") "revenue" else "expenses"}").assertDoesNotExist()
+                screenshot(scenario, "${page.lowercase()}-page")
+            }
+            compose.onNodeWithText("Change dates & filters").performClick()
+            compose.onNodeWithText("Search title / notes / reference").performScrollTo().performTextInput("no matching record")
+            compose.onNodeWithTag("summary-revenue").assertTextEquals("KES 0.00")
+            compose.onNodeWithTag("summary-netProfit").assertDoesNotExist()
+            compose.onNodeWithTag("summary-expenses").assertDoesNotExist()
+            compose.onNodeWithText("Search title / notes / reference").performScrollTo().performTextClearance()
+            navigate("Dashboard")
+            compose.onNodeWithTag("summary-netProfit").assertTextEquals("KES 80.00")
+            compose.onNodeWithTag("summary-revenue").assertTextEquals("KES 100.00")
+            compose.onNodeWithTag("summary-expenses").assertTextEquals("KES 20.00")
+        }
+    }
+
+    private fun navigate(destination: String) {
+        compose.onNodeWithContentDescription("Open navigation menu").performClick()
+        compose.onNodeWithTag("destination-$destination").performScrollTo().performClick()
+    }
+
     private fun screenshot(scenario: ActivityScenario<MainActivity>, name: String) {
         compose.waitForIdle()
         scenario.onActivity { activity ->

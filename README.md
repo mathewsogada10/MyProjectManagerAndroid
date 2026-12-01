@@ -2,6 +2,14 @@
 
 Kotlin / Jetpack Compose, Android 8+ (API 26), SQLiteOpenHelper live persistence. No server, network permission, account credentials, analytics, cloud sync, or automatic Android backup. This is a private single-owner installation. Protect the device and exported financial backups with device encryption/access controls.
 
+## Download the APK
+
+Download the [latest Android APK](https://github.com/mathewsogada10/MyProjectManagerAndroid/releases/latest/download/project-finance-debug.apk) from GitHub Releases. Release assets include a SHA-256 checksum. Install over the existing application to retain your records; do not uninstall or clear app storage. The APK is development-signed, not a Play Store release.
+
+Version **1.1.1** shows only **Total revenue** on Revenue and **Total expenses** on Expenses, including zero totals for empty selections. The Dashboard retains its net-profit, revenue and expense cards. The summaries still use all matching records, not just the visible page.
+
+This update passed three focused hosted Android UI tests, APK builds and Android lint (zero errors). Revenue/expense screenshots were checked, and the update signing certificate matches version 1.1. No database changes or physical-device test run were made for this patch.
+
 ## Build and install
 
 JDK 21, Android SDK platform 35/build-tools 35.0.0, Gradle 8.11.1 (wrapper included):
