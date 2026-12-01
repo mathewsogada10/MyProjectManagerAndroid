@@ -1,0 +1,7 @@
+.git
+.gradle
+.kotlin
+app/build
+build
+artifacts
+.tools
