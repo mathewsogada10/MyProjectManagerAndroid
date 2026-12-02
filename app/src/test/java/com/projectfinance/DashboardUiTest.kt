@@ -119,6 +119,50 @@ class DashboardUiTest {
         }
     }
 
+    @Test fun projectFiltersCollapseWithoutClearingSelectionsAndRestoreAfterRecreation() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            navigate("Projects")
+            compose.onNodeWithText("Show filters").assertIsDisplayed()
+            compose.onNodeWithText("Search title").assertDoesNotExist()
+            compose.onNodeWithText("New project").assertIsDisplayed()
+            compose.onNodeWithText("Tractor").assertIsDisplayed()
+            screenshot(scenario, "projects-list")
+
+            compose.onNodeWithTag("project-filters-toggle").performClick()
+            compose.onNodeWithText("Archive: Unarchived").performClick()
+            compose.onNodeWithText("All").performClick()
+            compose.onNodeWithText("Status: All").performClick()
+            compose.onNodeWithText("Ongoing").performClick()
+            compose.onNodeWithText("Project type: All").performScrollTo().performClick()
+            compose.onNodeWithText("Equipment services").performClick()
+            compose.onNodeWithText("Search title").performScrollTo().performTextInput("Trac")
+            compose.onNodeWithTag("project-filters-toggle").performScrollTo().performClick()
+            compose.onNodeWithText("Search title").assertDoesNotExist()
+            compose.onNodeWithTag("project-filter-summary").assertTextContains("Search: Trac", substring = true)
+            compose.onNodeWithText("Tractor").assertIsDisplayed()
+            screenshot(scenario, "projects-filters-collapsed")
+
+            scenario.recreate()
+            compose.onNodeWithText("Show filters").assertIsDisplayed()
+            compose.onNodeWithText("Tractor").assertIsDisplayed()
+            compose.onNodeWithTag("project-filters-toggle").performClick()
+            compose.onNodeWithText("Archive: All").assertExists()
+            compose.onNodeWithText("Status: Ongoing").assertExists()
+            compose.onNodeWithText("Project type: Equipment services").assertExists()
+            compose.onNodeWithText("Search title").assertTextContains("Trac")
+            screenshot(scenario, "projects-filters-expanded")
+
+            compose.onNodeWithText("Search title").performScrollTo().performTextReplacement("no matching project")
+            compose.onNodeWithTag("project-filters-toggle").performScrollTo().performClick()
+            compose.onNodeWithText("Tractor").assertDoesNotExist()
+            compose.onNodeWithTag("project-filter-summary").assertTextContains("Search: no matching project", substring = true)
+            compose.onNodeWithTag("project-filters-toggle").performClick()
+            compose.onNodeWithText("Search title").performScrollTo().performTextReplacement("Trac")
+            compose.onNodeWithTag("project-filters-toggle").performScrollTo().performClick()
+            compose.onNodeWithText("Tractor").assertIsDisplayed()
+        }
+    }
+
     private fun navigate(destination: String) {
         compose.onNodeWithContentDescription("Open navigation menu").performClick()
         compose.onNodeWithTag("destination-$destination").performScrollTo().performClick()

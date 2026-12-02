@@ -6,6 +6,10 @@ Kotlin / Jetpack Compose, Android 8+ (API 26), SQLiteOpenHelper live persistence
 
 Download the [latest Android APK](https://github.com/mathewsogada10/MyProjectManagerAndroid/releases/latest/download/project-finance-debug.apk) from GitHub Releases. Release assets include a SHA-256 checksum. Install over the existing application to retain your records; do not uninstall or clear app storage. The APK is development-signed, not a Play Store release.
 
+Version **1.1.4** collapses the Projects archive, status, search and project-type filters by default. Tap **Show filters** to change them and **Hide filters** to regain list space. A compact summary stays visible, applied selections remain active while collapsed, and selections/expansion survive activity recreation. The app identity and database are unchanged.
+
+Four hosted Android UI tests passed, including filter collapse, applied selections, empty results and activity recreation alongside the existing dashboard/ledger checks. APK build, Android lint and original-signature checks passed; expanded/collapsed screenshots were inspected. No physical-device run was made for this update.
+
 Version **1.1.3** adds a custom teal-and-gold project-checklist icon with rising financial bars. Adaptive layers support launcher shapes on Android 8+, with monochrome themed-icon support on Android 13+. The installed name remains **Manage project**; the application ID and database are unchanged.
 
 Hosted launcher-icon tests passed on Android 9 and Android 13. Circle, squircle, rounded-square and light/dark themed previews were inspected. APK build, Android lint and original-signature checks passed; no physical-device run was made for this icon-only update.
