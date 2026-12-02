@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.geometry.Offset
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.projectfinance.data.LedgerStore
@@ -163,6 +164,64 @@ class DashboardUiTest {
         }
     }
 
+    @Test fun graphPointsOpenExactSeriesFiguresAndMonthButtonsShowAllVisibleAmounts() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            listOf(Triple(0.07f, "revenue", "KES 100.00"), Triple(0.758f, "expenses", "KES 20.00"), Triple(0.242f, "netProfit", "KES 80.00")).forEach { (y, key, amount) ->
+                tapChartPoint(0.5f, y)
+                compose.onNodeWithTag("chart-point-amount-$key").assertTextEquals(amount)
+                (listOf("revenue", "expenses", "netProfit") - key).forEach {
+                    compose.onNodeWithTag("chart-point-amount-$it").assertDoesNotExist()
+                }
+                if (key == "revenue") screenshot(scenario, "graph-point-revenue")
+                compose.onNodeWithText("Close").performClick()
+            }
+            compose.onNodeWithTag("chart-month-${java.time.YearMonth.now(java.time.ZoneOffset.UTC)}").performScrollTo().performClick()
+            compose.onNodeWithTag("chart-point-amount-revenue").assertTextEquals("KES 100.00")
+            compose.onNodeWithTag("chart-point-amount-expenses").assertTextEquals("KES 20.00")
+            compose.onNodeWithTag("chart-point-amount-netProfit").assertTextEquals("KES 80.00")
+            compose.onNodeWithText("Close").performClick()
+        }
+    }
+
+    @Test fun graphOverlapsShowAllMatchingFiguresButExcludeHiddenSeriesAfterToggle() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            compose.onNodeWithText("Change dates & filters").performClick()
+            val previousMonth = java.time.YearMonth.now(java.time.ZoneOffset.UTC).minusMonths(1)
+            compose.onNodeWithText("From (YYYY-MM-DD, blank = lifetime)").performTextReplacement(previousMonth.atDay(1).toString())
+            compose.onNodeWithText("Hide filters").performScrollTo().performClick()
+            tapChartPoint(0.25f, 0.93f)
+            listOf("revenue", "expenses", "netProfit").forEach {
+                compose.onNodeWithTag("chart-point-amount-$it").assertTextEquals("KES 0.00")
+            }
+            compose.onNodeWithText("Close").performClick()
+            compose.onNodeWithTag("series-expenses").performScrollTo().performClick().assertIsOff()
+            tapChartPoint(0.25f, 0.93f)
+            compose.onNodeWithTag("chart-point-amount-revenue").assertTextEquals("KES 0.00")
+            compose.onNodeWithTag("chart-point-amount-netProfit").assertTextEquals("KES 0.00")
+            compose.onNodeWithTag("chart-point-amount-expenses").assertDoesNotExist()
+            compose.onNodeWithText("Close").performClick()
+        }
+    }
+
+    @Test fun graphPointShowsAnExactNegativeNetProfit() {
+        val store = LedgerStore(ApplicationProvider.getApplicationContext())
+        try {
+            val expense = store.snapshot().live("transactions").first { it.str("type") == "EXPENSE" }
+            store.save("transactions", expense.copy().apply { put("amount", "150.25") }, expense.getLong("revision"))
+        } finally { store.close() }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            tapChartPoint(0.5f, 0.93f)
+            compose.onNodeWithTag("chart-point-amount-netProfit").assertTextEquals("KES -50.25")
+            screenshot(scenario, "graph-point-loss")
+            compose.onNodeWithText("Close").performClick()
+        }
+    }
+
+    private fun tapChartPoint(x: Float, y: Float) {
+        compose.onNodeWithTag("monthly-chart-container").performScrollTo()
+        compose.onNodeWithTag("monthly-chart").performTouchInput { click(Offset(width * x, height * y)) }
+    }
+
     private fun navigate(destination: String) {
         compose.onNodeWithContentDescription("Open navigation menu").performClick()
         compose.onNodeWithTag("destination-$destination").performScrollTo().performClick()
@@ -171,7 +230,8 @@ class DashboardUiTest {
     private fun screenshot(scenario: ActivityScenario<MainActivity>, name: String) {
         compose.waitForIdle()
         scenario.onActivity { activity ->
-            val view = activity.window.decorView
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }
+            val view = dialog?.window?.decorView ?: activity.window.decorView
             val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             try {
                 view.draw(Canvas(bitmap))
