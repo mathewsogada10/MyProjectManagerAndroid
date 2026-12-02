@@ -24,6 +24,7 @@ import com.projectfinance.ui.dashboard.DashboardScreen
 import com.projectfinance.ui.dashboard.FinancialSummary
 import com.projectfinance.ui.dashboard.SummaryMode
 import com.projectfinance.ui.navigation.FinanceScaffold
+import com.projectfinance.ui.projects.ProjectFilters
 import com.projectfinance.ui.theme.FinanceTheme
 import com.projectfinance.utilities.*
 import org.json.JSONObject
@@ -107,9 +108,19 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             "Projects" -> {
-                                var archive by remember { mutableStateOf("UNARCHIVED") }; var status by remember { mutableStateOf("ALL") }; var search by remember { mutableStateOf("") }; var projectType by remember { mutableStateOf("ALL") }
-                                Choice("Archive", archive, listOf("UNARCHIVED", "ARCHIVED", "ALL")) { archive = it }; Choice("Status", status, listOf("ALL", "PLANNED", "ACTIVE", "ONGOING", "ENDED")) { status = it }; Field("Search title", search) { search = it }
-                                Choice("Project type",projectType,listOf("ALL") + projectTypes) { projectType = it }
+                                var archive by rememberSaveable { mutableStateOf("UNARCHIVED") }; var status by rememberSaveable { mutableStateOf("ALL") }; var search by rememberSaveable { mutableStateOf("") }; var projectType by rememberSaveable { mutableStateOf("ALL") }
+                                val summary = buildList {
+                                    add(if(archive == "ALL") "All archive states" else optionLabel(archive))
+                                    add(if(status == "ALL") "All statuses" else optionLabel(status))
+                                    add(if(projectType == "ALL") "All types" else optionLabel(projectType))
+                                    if(search.isNotEmpty()) add("Search: $search")
+                                }.joinToString(" · ")
+                                ProjectFilters(summary) {
+                                    Choice("Archive", archive, listOf("UNARCHIVED", "ARCHIVED", "ALL")) { archive = it }
+                                    Choice("Status", status, listOf("ALL", "PLANNED", "ACTIVE", "ONGOING", "ENDED")) { status = it }
+                                    Field("Search title", search) { search = it }
+                                    Choice("Project type",projectType,listOf("ALL") + projectTypes) { projectType = it }
+                                }
                                 Button(onClick = { editor = "projects" to newProject(today) }) { Text("New project") }
                                 val rows = state.live("projects").filter { (archive == "ALL" || (it.str("archivedAt").isNotEmpty() == (archive == "ARCHIVED"))) && statusMatches(it, status, today) && (it.str("title").contains(search, true) || it.str("reference").contains(search,true)) && (projectType == "ALL" || it.str("projectType") == projectType) }.sortedBy { it.str("title").lowercase() }
                                 PagedRows(rows, "projects", state, { editor = "projects" to it }, { row -> run { store.delete("projects", row.str("recordId"), row.getLong("revision")); "Project deleted" } }, { row -> run { store.save("projects", row.copy().apply { put("archivedAt", if(row.str("archivedAt").isEmpty()) Instant.now().toString() else JSONObject.NULL) }, row.getLong("revision")); "Archive updated; money retained" } })
