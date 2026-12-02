@@ -6,9 +6,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -40,6 +41,8 @@ fun seriesColor(key: String): Color = when (key) {
     else -> MaterialTheme.colorScheme.tertiary
 }
 
+private data class ChartSelection(val monthIndex: Int, val series: List<String>)
+
 @Composable
 fun FinancialChart(report: Report, series: Set<String>, currency: String) {
     if (series.isEmpty()) {
@@ -51,6 +54,7 @@ fun FinancialChart(report: Report, series: Set<String>, currency: String) {
     val months = report.months.drop(page * 24).take(24)
     if (months.isEmpty()) { Text("No months in this selection."); return }
     val visible = seriesNames.keys.filter { it in series }
+    var detail by remember(report.months, visible, page, currency) { mutableStateOf<ChartSelection?>(null) }
     val colors = visible.associateWith { seriesColor(it) }
     val grid = MaterialTheme.colorScheme.outlineVariant
     val textColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -63,13 +67,17 @@ fun FinancialChart(report: Report, series: Set<String>, currency: String) {
     val textSize = with(density) { 11.sp.toPx() }
     val paint = remember(textColor, textSize) { Paint(Paint.ANTI_ALIAS_FLAG).apply { color = textColor.toArgb(); this.textSize = textSize; textAlign = Paint.Align.RIGHT } }
     val formatter = remember { DateTimeFormatter.ofPattern("MMM yy", Locale.getDefault()) }
+    val fullMonthFormatter = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()) }
+    val inset = with(density) { 14.dp.toPx() }
+    val touchRadius = with(density) { 24.dp.toPx() }
+    val overlapRadius = with(density) { 8.dp.toPx() }
     if (report.months.size > 24) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(enabled = page > 0, onClick = { page-- }) { Text("Previous months") }
             TextButton(enabled = (page + 1) * 24 < report.months.size, onClick = { page++ }) { Text("Next months") }
         }
     }
-    Row(Modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth().testTag("monthly-chart-container")) {
         Canvas(Modifier.width((58 * density.fontScale).dp).height(200.dp)) {
             val top = 14.dp.toPx(); val plot = size.height - 28.dp.toPx()
             repeat(5) { tick ->
@@ -80,41 +88,73 @@ fun FinancialChart(report: Report, series: Set<String>, currency: String) {
             val columnWidth = maxOf(76.dp, maxWidth / months.size)
             Column(Modifier.horizontalScroll(rememberScrollState())) {
                 Canvas(Modifier.width(columnWidth * months.size).height(200.dp)
-                    .semantics { contentDescription = "Monthly line graph: ${visible.joinToString { seriesNames.getValue(it) }}. ${months.first().month} to ${months.last().month}. Exact amounts below." }
-                    .pointerInput(months) { detectTapGestures { point -> selected = (point.x / (size.width.toFloat() / months.size)).toInt().coerceIn(months.indices) } }) {
+                    .testTag("monthly-chart")
+                    .semantics { contentDescription = "Monthly line graph: ${visible.joinToString { seriesNames.getValue(it) }}. ${months.first().month} to ${months.last().month}. Tap a point or use the month buttons for exact figures." }
+                    .pointerInput(months, visible, inset, touchRadius, overlapRadius) { detectTapGestures { point ->
+                        val geometry = ChartGeometry(Size(size.width.toFloat(), size.height.toFloat()), months.size, high, span, inset)
+                        val points = months.flatMapIndexed { index, month -> visible.map { key -> ChartPoint(index, key, geometry.point(index, month.value(key))) } }
+                        val hit = nearestChartPoints(points, point, touchRadius, overlapRadius)
+                        selected = hit.firstOrNull()?.monthIndex ?: (point.x / (size.width.toFloat() / months.size)).toInt().coerceIn(months.indices)
+                        if (hit.isNotEmpty()) detail = ChartSelection(selected, hit.map { it.series })
+                    } }) {
                     val top = 14.dp.toPx(); val plot = size.height - 28.dp.toPx()
+                    val geometry = ChartGeometry(size, months.size, high, span, inset)
                     val step = size.width / months.size
-                    fun y(value: Float) = top + (high - value) / span * plot
                     repeat(5) { tick -> val line = top + plot * tick / 4; drawLine(grid, Offset(0f, line), Offset(size.width, line), 1.dp.toPx()) }
-                    drawLine(textColor.copy(alpha = 0.6f), Offset(0f, y(0f)), Offset(size.width, y(0f)), 1.dp.toPx())
+                    drawLine(textColor.copy(alpha = 0.6f), Offset(0f, geometry.y(0f)), Offset(size.width, geometry.y(0f)), 1.dp.toPx())
                     val marker = step * (selected + 0.5f)
                     drawLine(grid, Offset(marker, top), Offset(marker, top + plot), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
                     visible.forEach { key ->
                         var previous: Offset? = null
                         months.forEachIndexed { index, month ->
-                            val point = Offset(step * (index + 0.5f), y(month.value(key).toFloat()))
+                            val point = geometry.point(index, month.value(key))
                             previous?.let { drawLine(colors.getValue(key), it, point, 2.5.dp.toPx(), pathEffect = if (key == "netProfit") PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx())) else null) }
-                            if (key == "expenses") drawRect(colors.getValue(key), point - Offset(3.dp.toPx(), 3.dp.toPx()), Size(6.dp.toPx(), 6.dp.toPx()))
-                            else drawCircle(colors.getValue(key), 3.5.dp.toPx(), point)
+                            if (key == "expenses") drawRect(colors.getValue(key), point - Offset(4.dp.toPx(), 4.dp.toPx()), Size(8.dp.toPx(), 8.dp.toPx()))
+                            else drawCircle(colors.getValue(key), 4.5.dp.toPx(), point)
                             previous = point
                         }
                     }
                 }
                 Row {
-                    months.forEach { month -> Box(Modifier.width(columnWidth).padding(top = 8.dp), contentAlignment = Alignment.Center) { Text(YearMonth.parse(month.month).format(formatter), style = MaterialTheme.typography.labelSmall) } }
+                    months.forEachIndexed { index, month ->
+                        TextButton(onClick = { selected = index; detail = ChartSelection(index, visible) },
+                            modifier = Modifier.width(columnWidth).testTag("chart-month-${month.month}").semantics {
+                                contentDescription = "Show exact figures for ${YearMonth.parse(month.month).format(fullMonthFormatter)}"
+                            }) { Text(YearMonth.parse(month.month).format(formatter), style = MaterialTheme.typography.labelSmall) }
+                    }
                 }
             }
         }
     }
-    Text(if (months.size == 1) "One month selected. Widen your reporting period to compare trends." else "Tap a month for exact amounts. Swipe the graph to see more months.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Tap a point or month label for exact figures. " + if (months.size == 1) "One month selected; widen the period to compare trends." else "Swipe the graph to see more months.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val month = months[selected]
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.medium) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(YearMonth.parse(month.month).format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())), style = MaterialTheme.typography.titleSmall)
+            Text(YearMonth.parse(month.month).format(fullMonthFormatter), style = MaterialTheme.typography.titleSmall)
             visible.forEach { key -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(seriesNames.getValue(key), Modifier.weight(1f), color = colors.getValue(key), style = MaterialTheme.typography.bodyMedium)
                 Text(money(month.value(key), currency), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             } }
+        }
+        detail?.let { selection ->
+            val selectedMonth = months[selection.monthIndex]
+            AlertDialog(
+                onDismissRequest = { detail = null },
+                modifier = Modifier.testTag("chart-point-dialog"),
+                title = { Text(YearMonth.parse(selectedMonth.month).format(fullMonthFormatter)) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Amounts reflect the current reporting period and filters.", style = MaterialTheme.typography.bodySmall)
+                        selection.series.forEach { key ->
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(seriesNames.getValue(key), color = colors.getValue(key), style = MaterialTheme.typography.labelLarge)
+                                Text(money(selectedMonth.value(key), currency), Modifier.testTag("chart-point-amount-$key"), style = MaterialTheme.typography.headlineSmall)
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { detail = null }) { Text("Close") } }
+            )
         }
     }
 }

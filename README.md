@@ -6,6 +6,10 @@ Kotlin / Jetpack Compose, Android 8+ (API 26), SQLiteOpenHelper live persistence
 
 Download the [latest Android APK](https://github.com/mathewsogada10/MyProjectManagerAndroid/releases/latest/download/project-finance-debug.apk) from GitHub Releases. Release assets include a SHA-256 checksum. Install over the existing application to retain your records; do not uninstall or clear app storage. The APK is development-signed, not a Play Store release.
 
+Version **1.1.5** makes financial graph points tappable: a popup shows the month, matching series and exact currency amount within the current reporting period/filters. Overlapping points show their matching visible series together. Tap a month label for all visible figures; hidden series remain excluded. Graph scrolling, paging and the existing figures below the graph remain available.
+
+Seven hosted Android UI tests and two point-hit tests passed, including individual series, overlaps/hidden series, negative profit and month-button access. APK build, Android lint and original-signature checks passed; revenue/loss popups were inspected. No physical-device run was made for this update.
+
 Version **1.1.4** collapses the Projects archive, status, search and project-type filters by default. Tap **Show filters** to change them and **Hide filters** to regain list space. A compact summary stays visible, applied selections remain active while collapsed, and selections/expansion survive activity recreation. The app identity and database are unchanged.
 
 Four hosted Android UI tests passed, including filter collapse, applied selections, empty results and activity recreation alongside the existing dashboard/ledger checks. APK build, Android lint and original-signature checks passed; expanded/collapsed screenshots were inspected. No physical-device run was made for this update.
